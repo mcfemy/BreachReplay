@@ -463,3 +463,15 @@ every PR because the Claude GitHub App is no longer installed on the repo
 Reinstalled 2026-12-25; #71 reviewed APPROVED. Re-running a review job
 replays the original event, so after a stacked PR's base branch is
 deleted the re-run fails fetching it: push a new commit instead.
+
+**XP/achievement audit (2026-12-25, read-only against production):**
+the retired decision-gate Daily was never farmed. One legacy attempt
+exists (founder's test, 96 XP, no red flags); query kept at
+`infra/audits/legacy_daily_xp_audit.sql`. Achievements: about 2,400 XP of
+grants from 2026-07-24 to 07-29 were paid on breached runs, before
+`41a5816` (2026-07-30) gated rewards to contained runs. Holders are the
+founder, testers and an internal test account, so the grants were left
+in place. Every grant since is backed by real play. A live counting bug
+remained (scenario_5/10 counted every run, not distinct contained
+scenarios; first_blood unreachable after an early loss), fixed in PR #76,
+deployed 2026-12-25.
