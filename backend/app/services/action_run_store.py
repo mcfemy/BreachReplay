@@ -312,8 +312,21 @@ class ActionRunStore:
                 )
                 xp_awarded = xp_result.get("amount", 0)
 
-            completed_count = await db.scalar(
-                select(func.count()).select_from(ActionRun).where(ActionRun.user_id == live.user_id)
+            # Count only runs that earned credit, the same gate as above.
+            # Counting every ActionRun let lost and repeated runs build
+            # toward scenario_5/scenario_10 ("5 different scenarios"), and
+            # meant first_blood (fired on count == 1) never unlocked for a
+            # player who lost a run before their first contain. The flush
+            # above makes this run part of both counts.
+            credited = (
+                (ActionRun.user_id == live.user_id)
+                & ActionRun.outcome.in_(("contained", "contained_at_cost"))
+            )
+            contained_runs = await db.scalar(
+                select(func.count()).select_from(ActionRun).where(credited)
+            )
+            distinct_scenarios = await db.scalar(
+                select(func.count(func.distinct(ActionRun.scenario_id))).where(credited)
             )
             # check_scenario_achievements (app.services.xp_service) has no
             # other caller anywhere in the backend today (confirmed by
@@ -326,7 +339,8 @@ class ActionRunStore:
                 scenario_title=await self._scenario_title(db, live.scenario_id),
                 score_pct=score_breakdown["score_pct"],
                 time_seconds=run_state.elapsed_seconds,
-                total_completed=completed_count or 0,
+                contained_runs=contained_runs or 0,
+                distinct_scenarios_contained=distinct_scenarios or 0,
             )
 
         beat_recorded = None

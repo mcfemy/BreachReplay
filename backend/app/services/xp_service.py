@@ -185,12 +185,19 @@ async def check_scenario_achievements(
     scenario_title: str,
     score_pct: float,
     time_seconds: int,
-    total_completed: int,
+    contained_runs: int,
+    distinct_scenarios_contained: int,
 ) -> list[str]:
-    """Check and unlock scenario-related achievements. Returns list of newly unlocked keys."""
+    """Check and unlock scenario-related achievements. Returns list of newly unlocked keys.
+
+    `contained_runs` and `distinct_scenarios_contained` count only the
+    player's credited (contained / contained_at_cost) runs, this one
+    included. unlock_achievement is a no-op for a key already held, so
+    first_blood can safely be checked on every credited run.
+    """
     unlocked = []
 
-    if total_completed == 1:
+    if contained_runs >= 1:
         if await unlock_achievement(db, user_id, "first_blood"):
             unlocked.append("first_blood")
 
@@ -202,11 +209,11 @@ async def check_scenario_achievements(
         if await unlock_achievement(db, user_id, "speed_demon"):
             unlocked.append("speed_demon")
 
-    if total_completed >= 5:
+    if distinct_scenarios_contained >= 5:
         if await unlock_achievement(db, user_id, "scenario_5"):
             unlocked.append("scenario_5")
 
-    if total_completed >= 10:
+    if distinct_scenarios_contained >= 10:
         if await unlock_achievement(db, user_id, "scenario_10"):
             unlocked.append("scenario_10")
 

@@ -307,6 +307,99 @@ async def test_finalize_awards_zero_xp_and_no_achievements_for_an_overreacted_ru
     assert test_user["user"].xp_total == 0
 
 
+# ── Achievement counting: only credited runs, distinct scenarios ───────────
+#
+# Before this fix, finalize counted EVERY ActionRun the player had (any
+# outcome, any scenario, repeats included). So lost or replayed runs built
+# toward scenario_5 ("5 different scenarios"), and first_blood (fired only
+# when that count was exactly 1) never unlocked for a player who lost a
+# run before their first contain.
+
+async def _seed_past_run(db, user_id, scenario_id, outcome):
+    db.add(ActionRun(
+        user_id=user_id, scenario_id=scenario_id, seed=1, mode="scenario",
+        length_mode="compressed", duration_seconds=60, outcome=outcome,
+    ))
+    await db.flush()
+
+
+async def _extra_scenario(db, n):
+    scenario = Scenario(
+        title=f"Extra Scenario {n}", source_type="manual",
+        source_reference=f"TEST-EXTRA-{n:03d}", difficulty="practitioner",
+        industry_vertical="energy", status="approved",
+        decision_tree=_FAST_DECISION_TREE, compression_ratio=1.0, alert_sequence=[],
+    )
+    db.add(scenario)
+    await db.flush()
+    return scenario
+
+
+async def _play_fast_contained_win(db, store, scenario, user_id):
+    """The same realistic clean play as the perfect_analyst test above."""
+    compiled = action_engine.compile_scenario(scenario, seed=1)
+    target_host_id = next(s for s in compiled.stages if s.is_final).compromises_host_ids[0]
+    run_id = _new_run_id()
+    await store.start_run(run_id, user_id, scenario.id, "scenario", compiled)
+    _result, is_over = await store.apply_verb(run_id, "isolate", target_host_id)
+    while not is_over:
+        _result, is_over = await store.apply_verb(run_id, "scan_network", None)
+    summary = await store.finalize(db, run_id)
+    assert summary["outcome"] == "contained"
+    return summary
+
+
+async def test_first_blood_unlocks_on_first_contain_after_earlier_lost_runs(db, store, fast_scenario, test_user):
+    user_id = test_user["user"].id
+    for outcome in ("breached", "breached", "overreacted"):
+        await _seed_past_run(db, user_id, fast_scenario.id, outcome)
+
+    summary = await _play_fast_contained_win(db, store, fast_scenario, user_id)
+    assert "first_blood" in summary["new_achievements"]
+
+
+async def test_scenario_5_not_earned_by_lost_runs_or_repeating_one_scenario(db, store, fast_scenario, test_user):
+    """Production case from July 2026: four lost runs plus one contain, and
+    five contains of the same scenario, must not count as 5 scenarios."""
+    user_id = test_user["user"].id
+    for _ in range(4):
+        await _seed_past_run(db, user_id, fast_scenario.id, "breached")
+    for _ in range(4):
+        await _seed_past_run(db, user_id, fast_scenario.id, "contained")
+
+    summary = await _play_fast_contained_win(db, store, fast_scenario, user_id)
+    assert "scenario_5" not in summary["new_achievements"]
+    await db.refresh(test_user["user"])
+    assert "scenario_5" not in (test_user["user"].achievements or [])
+
+
+async def test_scenario_5_unlocks_after_containing_five_different_scenarios(db, store, fast_scenario, test_user):
+    user_id = test_user["user"].id
+    for n in range(4):
+        other = await _extra_scenario(db, n)
+        await _seed_past_run(db, user_id, other.id, "contained_at_cost" if n % 2 else "contained")
+    # A lost run on a sixth scenario must not stand in for a missing one.
+    sixth = await _extra_scenario(db, 99)
+    await _seed_past_run(db, user_id, sixth.id, "breached")
+
+    summary = await _play_fast_contained_win(db, store, fast_scenario, user_id)
+    assert "scenario_5" in summary["new_achievements"]
+    assert "scenario_10" not in summary["new_achievements"]
+
+
+async def test_lost_runs_on_new_scenarios_do_not_reach_scenario_5(db, store, fast_scenario, test_user):
+    user_id = test_user["user"].id
+    for n in range(3):
+        other = await _extra_scenario(db, n)
+        await _seed_past_run(db, user_id, other.id, "contained")
+    for n in range(3, 6):
+        other = await _extra_scenario(db, n)
+        await _seed_past_run(db, user_id, other.id, "breached")
+
+    summary = await _play_fast_contained_win(db, store, fast_scenario, user_id)
+    assert "scenario_5" not in summary["new_achievements"]  # 4 distinct contained, not 5
+
+
 # ── Technique Dossier: TechniqueEncounter persistence (finalize) ────────────
 #
 # fast_scenario's single gate (+2m/120s) is tagged mitre_technique=T1078 and
