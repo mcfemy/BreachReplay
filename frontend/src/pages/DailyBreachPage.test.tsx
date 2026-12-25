@@ -33,6 +33,7 @@ const CHALLENGE = {
   total_attempts: 12,
   already_played: false,
   my_attempt: null,
+  my_action_attempt: null,
 };
 
 const STREAK = {
@@ -93,5 +94,43 @@ describe("DailyBreachPage", () => {
       expect(axiosInstance.post).toHaveBeenCalledWith("/daily/action-run", {}),
     );
     expect(await screen.findByText("Action Console Stub")).toBeInTheDocument();
+  });
+
+  it("shows the saved result, not the lobby, when today's action run is already finished", async () => {
+    // Reload after finishing: no live run.end in this visit, only the
+    // backend's reconstruction from the saved ActionRun row.
+    const played = {
+      ...CHALLENGE,
+      already_played: true,
+      my_action_attempt: {
+        action_run_id: "run-done",
+        outcome: "contained",
+        score_breakdown: {
+          outcome: "contained", outcome_base: 500, evidence_points: 300, evidence_found: 3,
+          evidence_total: 3, speed_bonus: 100, penalty_total: 0, penalties: [],
+          collateral: [], collateral_penalty: 0, total_score: 1234, score_pct: 100,
+        },
+        xp_awarded: 0,
+        new_achievements: [],
+        techniques_encountered: [],
+        rank: 4,
+        current_streak: 3,
+        longest_streak: 7,
+        total_dailies_played: 10,
+      },
+    };
+    vi.mocked(axiosInstance.get).mockImplementation((url: string) => {
+      if (url === "/daily/today") return Promise.resolve({ data: played });
+      if (url === "/daily/streak") return Promise.resolve({ data: STREAK });
+      if (url.startsWith("/daily/leaderboard/")) return Promise.resolve({ data: [] });
+      if (url.startsWith("/daily/action-leaderboard/")) return Promise.resolve({ data: [] });
+      return Promise.reject(new Error(`unexpected GET ${url}`));
+    });
+
+    renderPage();
+    expect(await screen.findByText("Daily #42 Result")).toBeInTheDocument();
+    expect(screen.getByText("Contained")).toBeInTheDocument();
+    expect(screen.getByText("#4")).toBeInTheDocument();
+    expect(screen.queryByText("🚨 RESPOND NOW")).not.toBeInTheDocument();
   });
 });
