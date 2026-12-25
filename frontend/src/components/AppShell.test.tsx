@@ -42,6 +42,21 @@ describe("AppShell", () => {
     expect(screen.getByText("Page content")).toBeInTheDocument();
   });
 
+  it("shows non-org players one team entry, not the org-only surfaces", () => {
+    renderShell();
+    expect(screen.getByText("Bring your team")).toBeInTheDocument();
+    expect(screen.queryByText("Teams", { selector: "div" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Org Upload")).not.toBeInTheDocument();
+  });
+
+  it("shows org members the Teams and Org Upload entries", () => {
+    useAuthStore.setState({ user: { ...useAuthStore.getState().user!, organization_id: "org-1" } });
+    renderShell();
+    expect(screen.getByText("Organization")).toBeInTheDocument();
+    expect(screen.getByText("Org Upload")).toBeInTheDocument();
+    expect(screen.queryByText("Bring your team")).not.toBeInTheDocument();
+  });
+
   it("opens the mobile nav drawer on hamburger tap", async () => {
     const user = userEvent.setup();
     const { container } = renderShell();

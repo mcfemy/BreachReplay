@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import NetworkMap from "../components/NetworkMap";
-import LandingPageMarketing from "./LandingPageMarketing";
 import { teaserApi, stashTeaserToken, type TeaserStartResponse } from "../lib/teaser";
 import { useTypewriterLines } from "../lib/typewriter";
 import type { NodeState } from "../theme/tokens";
@@ -12,10 +11,75 @@ import type { NodeState } from "../theme/tokens";
  * zero-auth, 60-second slice of the Colonial Pipeline breach. The existing
  * LandingPage.tsx is untouched and still fully functional — rolling back
  * is a one-line change in App.tsx (swap the `/` route's element back).
- * Below the fold, this renders the exact same LandingPageMarketing used by
- * LandingPage.tsx, so enterprise buyers (pricing/security/SSO) still land
- * on familiar content.
+ * Below the fold is game-voice only (Phase 5 enterprise/consumer split):
+ * the team/compliance pitch moved to `/enterprise`, linked from the nav and
+ * the "For security teams" band, so a buyer is one click from it.
  */
+
+const CASE_FILES = [
+  { title: "Colonial Pipeline", year: "2021", stakes: "$4.4M ransom paid. 45% of East Coast fuel offline." },
+  { title: "MGM Resorts", year: "2023", stakes: "One help-desk call. $100M gone. Slot floors dark." },
+  { title: "NHS WannaCry", year: "2017", stakes: "80 trusts hit. A&E on paper. MRI scanners down." },
+  { title: "SolarWinds Orion", year: "2020", stakes: "18,000 orgs ran the backdoor. Your monitoring tool is the attacker." },
+];
+
+function BelowTheFold() {
+  return (
+    <>
+      <section className="px-4 max-w-3xl mx-auto py-12 border-t border-white/10">
+        <h2 className="font-display text-xl sm:text-2xl font-bold text-white mb-2 text-center">
+          Real breaches. 10-minute runs.
+        </h2>
+        <p className="text-sm text-dim text-center mb-8">
+          Contain it. Then see how the real team did. A new Daily Breach every day.
+        </p>
+        <div className="grid sm:grid-cols-2 gap-3">
+          {CASE_FILES.map((c) => (
+            <div key={c.title} className="border border-white/10 rounded-lg p-4 bg-white/[0.02]">
+              <div className="text-[10px] font-term text-phosphor uppercase tracking-widest mb-1">
+                Case file · {c.year}
+              </div>
+              <div className="font-bold text-white mb-1">{c.title}</div>
+              <p className="text-sm text-gray-300 leading-snug">{c.stakes}</p>
+            </div>
+          ))}
+        </div>
+        <div className="text-center mt-8">
+          <Link
+            to="/register"
+            className="inline-block px-8 py-3 bg-phosphor hover:bg-amber-400 text-void font-bold rounded text-sm tracking-wide transition-colors"
+          >
+            PLAY FREE
+          </Link>
+        </div>
+      </section>
+
+      <section className="px-4 max-w-3xl mx-auto pb-12">
+        <Link
+          to="/enterprise"
+          className="block border border-white/10 hover:border-white/30 rounded-lg p-5 text-center transition-colors"
+        >
+          <div className="text-xs text-dim uppercase tracking-widest mb-1">For security teams</div>
+          <div className="text-sm text-gray-200">
+            Running incident-response exercises for a team? See BreachReplay for organizations →
+          </div>
+        </Link>
+      </section>
+
+      <footer className="border-t border-white/10 py-8 px-4">
+        <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-dim">
+          <Link to="/enterprise" className="hover:text-white transition-colors">For teams</Link>
+          <Link to="/pricing" className="hover:text-white transition-colors">Pricing</Link>
+          <Link to="/security" className="hover:text-white transition-colors">Security</Link>
+          <Link to="/privacy" className="hover:text-white transition-colors">Privacy</Link>
+          <Link to="/terms" className="hover:text-white transition-colors">Terms</Link>
+          <a href="mailto:hello@breachreplay.com" className="hover:text-white transition-colors">Contact</a>
+          <span>© 2026 BreachReplay</span>
+        </div>
+      </footer>
+    </>
+  );
+}
 
 type Phase = "loading" | "playing" | "resolved" | "error";
 
@@ -35,7 +99,6 @@ export default function TeaserLandingPage() {
   }));
   const visibleAlertChars = useTypewriterLines(alertItems);
 
-  const scrollToPricing = () => document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" });
 
   useEffect(() => {
     let cancelled = false;
@@ -127,9 +190,9 @@ export default function TeaserLandingPage() {
             <span className="text-white font-display font-bold text-base tracking-widest">REPLAY</span>
           </div>
           <div className="flex items-center gap-4 text-xs">
-            <button onClick={scrollToPricing} className="text-dim hover:text-white transition-colors">
-              Pricing
-            </button>
+            <Link to="/enterprise" className="text-dim hover:text-white transition-colors">
+              For teams
+            </Link>
             <Link to="/security" className="text-dim hover:text-white transition-colors hidden sm:inline">
               Security
             </Link>
@@ -218,7 +281,7 @@ export default function TeaserLandingPage() {
         </section>
       )}
 
-      <LandingPageMarketing />
+      <BelowTheFold />
     </div>
   );
 }

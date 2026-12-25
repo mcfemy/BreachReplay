@@ -1,10 +1,12 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { axiosInstance } from "../lib/api";
 import XPToast from "../components/XPToast";
 import ActionConsole from "../components/ActionConsole";
 import { OUTCOME_LABELS, type RunEndSummary } from "../lib/useRunSocket";
+import OneMoreRun, { CountdownClock } from "../components/OneMoreRun";
+import { useNextDailyCountdown } from "../lib/dailyCountdown";
 import { startGhostRace } from "../lib/ghostRace";
 import type { GhostDto } from "../lib/ghostPlayback";
 import { useRacingNotice } from "../components/RacingNoticeGate";
@@ -193,13 +195,6 @@ function formatTime(seconds: number) {
   return `${m}:${s}`;
 }
 
-function getCountdownToMidnight(): number {
-  const now = new Date();
-  const midnight = new Date();
-  midnight.setUTCHours(24, 0, 0, 0);
-  return Math.floor((midnight.getTime() - now.getTime()) / 1000);
-}
-
 // ── Sub-components ─────────────────────────────────────────────────────────────
 
 function StreakBadge({ streak }: { streak: StreakData }) {
@@ -222,17 +217,6 @@ function StreakBadge({ streak }: { streak: StreakData }) {
         <div className="text-xs text-gray-500 uppercase tracking-widest">total played</div>
       </div>
     </div>
-  );
-}
-
-function CountdownClock({ seconds }: { seconds: number }) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-  return (
-    <span className="font-mono text-cyan-400">
-      {String(h).padStart(2, "0")}:{String(m).padStart(2, "0")}:{String(s).padStart(2, "0")}
-    </span>
   );
 }
 
@@ -478,6 +462,9 @@ function ActionResultsPanel({
           ))}
         </div>
       </div>
+
+      {/* Phase 5: one clear next step + the countdown, not an open menu. */}
+      <OneMoreRun dailyDone />
     </div>
   );
 }
@@ -513,14 +500,8 @@ export default function DailyBreachPage() {
   const [runId, setRunId] = useState<string | null>(null);
   const [result, setResult] = useState<RunEndSummary | null>(null);
   const [copied, setCopied] = useState(false);
-  const [midnightCountdown, setMidnightCountdown] = useState(getCountdownToMidnight());
+  const midnightCountdown = useNextDailyCountdown();
   const [xpToast, setXpToast] = useState<{ xp: number; achievements: string[] } | null>(null);
-
-  // Countdown to next daily
-  useEffect(() => {
-    const t = setInterval(() => setMidnightCountdown(getCountdownToMidnight()), 1000);
-    return () => clearInterval(t);
-  }, []);
 
   const { data: challenge, isLoading } = useQuery<DailyChallenge>({
     queryKey: ["daily-today"],
