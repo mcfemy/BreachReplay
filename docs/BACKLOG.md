@@ -5,18 +5,28 @@ scope for the phase/item in progress when they were found. Not a general
 issue tracker — just the small set of things flagged mid-work worth not
 losing.
 
-## Certbot renewal failure alerting — no notification wired
+## Certbot renewal failure alerting — DONE (2026-12-25) via outcome check
 
 Found 2026-09-15 while fixing the breachreplay.com cert expiry outage
-(the Sep 13 expiry itself was root-caused to no renewal automation ever
-existing on the box — fixed via a new `certbot-renew.timer`, see
-`project_aws_deployment` deploy notes). No notification is wired if
-`certbot-renew.timer` ever fails going forward. Recommended:
-`--deploy-hook`/failure-path script publishing to the existing
-`breachreplay-alerts` SNS topic on non-zero exit. Needs confirming the
-instance IAM role has `sns:Publish` rights to that topic before
-building. Not urgent — the timer itself is `Persistent=true` and
-self-healing across reboots/scale-to-zero.
+(no renewal automation had ever existed on the box; fixed then with
+`certbot-renew.timer`, see `project_aws_deployment` deploy notes).
+
+**Resolved differently from the original plan.** The plan was a certbot
+failure hook publishing to the `breachreplay-alerts` SNS topic, blocked on
+confirming the instance's `sns:Publish` rights. Checked 2026-12-25: the
+instance has **no IAM instance profile at all**, so that would need new
+IAM wiring. Instead, `.github/workflows/cert-expiry.yml` checks the
+*outcome* daily from outside: it fails if the origin Let's Encrypt cert
+(read directly from the Elastic IP, bypassing Cloudflare) is within 21 days
+of expiry (certbot renews at 30), or if the Cloudflare edge cert is within
+14. GitHub emails the repo owner when a scheduled run fails. This catches
+renewal failure whatever the cause (timer, certbot, DNS challenge, disk),
+not only a non-zero exit. An unreachable origin (scaled to zero) is a
+warning, not a failure. On 2026-12-25 the origin cert expired 2027-02-11
+(48 days), which confirms renewal has run since September.
+
+Caveat: GitHub disables scheduled workflows after 60 days with no repo
+activity; re-enable under Actions if so.
 
 ## First EBS snapshot restore drill — wait for DLM's first fire
 

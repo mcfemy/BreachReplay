@@ -1,0 +1,71 @@
+# Daily TLS expiry check, the alerting half of the certbot renewal fix.
+#
+# certbot-renew.timer on the EC2 box renews the origin's Let's Encrypt cert,
+# but nothing reports when renewal fails: that is how the 2026-09-13 expiry
+# turned into ~2 days of Cloudflare 526s. The box has no IAM instance role,
+# so it can't publish to SNS itself. Instead this checks the outcome from
+# outside: if the origin cert gets within ALERT_DAYS of expiry, renewal has
+# failed (certbot renews at 30 days left), the run fails, and GitHub emails
+# the repo owner about the failed scheduled run.
+#
+# The box scales to zero when idle. An unreachable origin is reported as a
+# warning, not a failure, because certbot-renew.timer is Persistent=true and
+# catches up on the next boot.
+#
+# Note: GitHub disables scheduled workflows after 60 days with no repo
+# activity. Re-enable it under Actions if that happens.
+
+name: cert-expiry
+
+on:
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      HOST: breachreplay.com
+      ORIGIN_IP: 32.195.1.149  # infra/ec2_ip.txt (Elastic IP)
+      ALERT_DAYS: 21
+    steps:
+      - name: Check origin (Let's Encrypt) and edge (Cloudflare) certificates
+        run: |
+          set -u
+          days_left() {  # $1 = connect target; prints days until notAfter, or nothing
+            local end
+            end=$(echo | timeout 15 openssl s_client -connect "$1" -servername "$HOST" 2>/dev/null \
+                  | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+            [ -n "$end" ] || return 0
+            echo $(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
+          }
+
+          status=0
+
+          origin=$(days_left "$ORIGIN_IP:443")
+          if [ -z "$origin" ]; then
+            echo "::warning::Origin $ORIGIN_IP unreachable (likely scaled to zero); cert not checked this run."
+          elif [ "$origin" -lt "$ALERT_DAYS" ]; then
+            echo "::error::Origin cert for $HOST expires in $origin days. certbot-renew.timer renewal has failed; see docs/BACKLOG.md 'Certbot renewal failure alerting'."
+            status=1
+          else
+            echo "Origin cert OK: $origin days left."
+          fi
+
+          edge=$(days_left "$HOST:443")
+          if [ -z "$edge" ]; then
+            echo "::error::Could not read the edge certificate for $HOST."
+            status=1
+          elif [ "$edge" -lt 14 ]; then
+            echo "::error::Cloudflare edge cert for $HOST expires in $edge days."
+            status=1
+          else
+            echo "Edge cert OK: $edge days left."
+          fi
+
+          exit $status
