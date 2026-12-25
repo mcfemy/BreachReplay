@@ -132,37 +132,16 @@ interface DailyChallenge {
   gates_count: number;
   total_attempts: number;
   already_played: boolean;
-  my_attempt: {
-    score: number;
-    rank: number | null;
-    decisions_correct: number;
-    decisions_total: number;
-    time_taken_seconds: number;
-    share_card: string;
-  } | null;
-  // Set instead of (never alongside) my_attempt when today's challenge was
-  // finished through the action console: a read-only RunEndSummary rebuilt
+  // Today's Daily, already finished in the action console: a read-only
+  // RunEndSummary rebuilt
   // by the backend from the saved ActionRun row on every /daily/today load,
   // so a reload shows the result instead of the lobby. xp_awarded and
   // new_achievements are always 0/[]: that celebration already played once.
   my_action_attempt: RunEndSummary | null;
 }
 
-interface LeaderboardEntry {
-  rank: number;
-  user_id: string;
-  display_name: string;
-  score: number;
-  decisions_correct: number;
-  decisions_total: number;
-  time_taken_seconds: number | null;
-}
-
 // Action mode's own leaderboard — GET /daily/action-leaderboard/{id},
-// ranked by action_runs.total_score. A DIFFERENT scale/table from the
-// decision-gate LeaderboardEntry above (daily.py's own module docstring:
-// "score on different scales and are never ranked against each other") —
-// never mixed with it.
+// ranked by action_runs.total_score.
 interface ActionLeaderboardEntry {
   rank: number;
   user_id: string;
@@ -188,12 +167,6 @@ const DIFF_COLOR: Record<string, string> = {
   practitioner: "text-yellow-400 border-yellow-400/30 bg-yellow-400/10",
   expert: "text-red-400 border-red-400/30 bg-red-400/10",
 };
-
-function formatTime(seconds: number) {
-  const m = Math.floor(seconds / 60).toString().padStart(2, "0");
-  const s = (seconds % 60).toString().padStart(2, "0");
-  return `${m}:${s}`;
-}
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
 
@@ -235,99 +208,7 @@ function ScoreBar({ label, value, max, color }: { label: string; value: number; 
   );
 }
 
-function ResultsPanel({
-  attempt,
-  challenge,
-  leaderboard,
-  streak,
-  onShare,
-}: {
-  attempt: NonNullable<DailyChallenge["my_attempt"]>;
-  challenge: DailyChallenge;
-  leaderboard: LeaderboardEntry[];
-  streak: StreakData;
-  onShare: () => void;
-}) {
-  const pct = Math.round((attempt.decisions_correct / attempt.decisions_total) * 100);
-  const rating =
-    pct === 100 ? "PERFECT" :
-    pct >= 80 ? "EXCELLENT" :
-    pct >= 60 ? "GOOD" :
-    pct >= 40 ? "NEEDS WORK" : "CRITICAL GAPS";
-
-  const ratingColor =
-    pct === 100 ? "text-green-400" :
-    pct >= 80 ? "text-cyan-400" :
-    pct >= 60 ? "text-yellow-400" :
-    pct >= 40 ? "text-orange-400" : "text-red-400";
-
-  return (
-    <div className="space-y-6">
-      {/* Score hero */}
-      <div className="text-center py-8 border border-gray-800 rounded-xl bg-gray-900/50">
-        <div className="text-xs text-gray-500 uppercase tracking-widest mb-2">Daily #{challenge.challenge_number} Result</div>
-        <div className="text-7xl font-black text-white mb-1">{attempt.score.toLocaleString()}</div>
-        <div className={`text-xl font-bold uppercase tracking-widest ${ratingColor}`}>{rating}</div>
-        {attempt.rank && (
-          <div className="mt-4 text-gray-400 text-sm">
-            You ranked <span className="text-white font-bold">#{attempt.rank}</span> globally
-          </div>
-        )}
-        <div className="mt-2 text-gray-400 text-sm">
-          {attempt.decisions_correct}/{attempt.decisions_total} correct ·{" "}
-          {formatTime(attempt.time_taken_seconds)}
-        </div>
-      </div>
-
-      {/* Score breakdown */}
-      <div className="border border-gray-800 rounded-xl p-5 space-y-3 bg-gray-900/30">
-        <div className="text-xs text-gray-500 uppercase tracking-widest mb-3">Score Breakdown</div>
-        <ScoreBar label="Accuracy" value={attempt.decisions_correct * 100} max={attempt.decisions_total * 100} color="bg-cyan-500" />
-        <ScoreBar label="Speed Bonus" value={attempt.score - attempt.decisions_correct * 100} max={attempt.decisions_total * 75} color="bg-purple-500" />
-        <ScoreBar label="Total" value={attempt.score} max={1250} color="bg-green-500" />
-      </div>
-
-      {/* Streak */}
-      <div className="border border-gray-800 rounded-xl p-5 bg-gray-900/30">
-        <div className="text-xs text-gray-500 uppercase tracking-widest mb-4">Your Streak</div>
-        <StreakBadge streak={streak} />
-      </div>
-
-      {/* Share */}
-      <button
-        onClick={onShare}
-        className="w-full py-4 rounded-xl bg-gradient-to-r from-cyan-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-white font-bold text-lg transition-all active:scale-95"
-      >
-        📋 Copy Result & Share
-      </button>
-
-      {/* Leaderboard */}
-      <div className="border border-gray-800 rounded-xl overflow-hidden">
-        <div className="px-5 py-3 bg-gray-900 border-b border-gray-800 flex items-center justify-between">
-          <span className="text-xs text-gray-400 uppercase tracking-widest">Today's Leaderboard</span>
-          <span className="text-xs text-gray-600">{challenge.total_attempts} played</span>
-        </div>
-        <div className="divide-y divide-gray-800/50">
-          {leaderboard.slice(0, 10).map((entry) => (
-            <div key={entry.user_id} className={`flex items-center gap-3 px-5 py-3 ${entry.rank <= 3 ? "bg-yellow-500/5" : ""}`}>
-              <div className={`w-7 text-center font-bold text-sm ${entry.rank === 1 ? "text-yellow-400" : entry.rank === 2 ? "text-gray-300" : entry.rank === 3 ? "text-orange-400" : "text-gray-600"}`}>
-                {entry.rank === 1 ? "🥇" : entry.rank === 2 ? "🥈" : entry.rank === 3 ? "🥉" : `#${entry.rank}`}
-              </div>
-              <div className="flex-1 text-sm text-gray-300">{entry.display_name}</div>
-              <div className="text-sm font-bold text-white">{entry.score.toLocaleString()}</div>
-              <div className="text-xs text-gray-600">{entry.decisions_correct}/{entry.decisions_total}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ── Action-mode results (Phase 2 Item 5) ─────────────────────────────────────
-// Separate from ResultsPanel above (which stays untouched for the legacy
-// decision-gate DailyAttempt shape — score_breakdown/outcome don't exist on
-// that path) rather than forcing both scoring models through one component.
 
 function ActionResultsPanel({
   summary,
@@ -513,14 +394,6 @@ export default function DailyBreachPage() {
     queryFn: () => axiosInstance.get("/daily/streak").then((r) => r.data),
   });
 
-  // Legacy decision-gate leaderboard — kept for the (increasingly rare)
-  // pre-rework DailyAttempt branch below.
-  const { data: leaderboard } = useQuery<LeaderboardEntry[]>({
-    queryKey: ["daily-leaderboard", challenge?.id],
-    queryFn: () => axiosInstance.get(`/daily/leaderboard/${challenge!.id}`).then((r) => r.data),
-    enabled: !!challenge?.id,
-  });
-
   // Action mode's own leaderboard — different scale, never merged with the
   // one above (daily.py's own module docstring: "score on different scales
   // and are never ranked against each other").
@@ -692,21 +565,6 @@ export default function DailyBreachPage() {
               raceError={raceError}
               hasGhost={!!dailyGhost?.ghost_run_id}
               ghostLoading={dailyGhostLoading}
-            />
-          ) : challenge.already_played && challenge.my_attempt ? (
-            // Legacy decision-gate completion (DailyAttempt row) from
-            // before this rework shipped — kept working, unmodified.
-            <ResultsPanel
-              attempt={challenge.my_attempt}
-              challenge={challenge}
-              leaderboard={leaderboard || []}
-              streak={streak || { current_streak: 0, longest_streak: 0, total_dailies_played: 0, last_played_date: null, played_today: false }}
-              onShare={() => {
-                navigator.clipboard.writeText(challenge.my_attempt!.share_card).then(() => {
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 2500);
-                });
-              }}
             />
           ) : (
             <>

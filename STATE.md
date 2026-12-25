@@ -421,16 +421,19 @@ contains `CASE FILE · `, `real_world_stakes`, `length:"compressed"`,
 - [x] **Session length** — Compressed/Full modes, Full gated to org
       accounts at the API, consumer library compressed-only — PR #68
 - [x] **Scenario library as case files** — real-world stakes on cards — PR #69
-- [ ] **"One more run?" end-of-run prompt** with tomorrow's Daily
-      countdown (second half of the session-enforcement item)
-- [ ] **Enterprise/consumer split** — `/` speaks game language,
-      `/enterprise` keeps compliance vocabulary, nav by org membership
-- [ ] **Dead-flow cleanup**
+- [x] **"One more run?" end-of-run prompt** with the next-Daily
+      countdown — PR #73 (merged, deployed 2026-12-25)
+- [x] **Enterprise/consumer split** — `/` game language, `/enterprise`
+      the team/compliance pitch (`/classic` redirects), Teams/Org Upload
+      nav only for org members — PR #72 (merged, deployed 2026-12-25)
+- [~] **Dead-flow cleanup** — decision-gate Daily retired. Its
+      `POST /daily/attempt` trusted client `is_correct` flags and awarded
+      XP/achievements/streak, a farming hole. Now 410 Gone — PR #74
 - [ ] **§7 acceptance walk** — banned-word grep, first-15-minutes walk,
       enterprise smoke test (SAML, org tabletop, SIEM webhook, Stripe)
 
 **Production bugs found in the audit (fixes written in July, never merged),
-both fixed on branch `fix/daily-reload-and-drill-repeat`:**
+both fixed in PR #71, merged 2026-12-25:**
 
 - **Daily reload after an Action Console run showed the lobby, not the
   result.** `GET /daily/today` only checked `DailyAttempt`, never
@@ -447,5 +450,16 @@ both fixed on branch `fix/daily-reload-and-drill-repeat`:**
 Stale PR #12 (Phase 2 acceptance doc) is superseded: `PHASE2_ACCEPTANCE.md`
 is already on `main`.
 
-Backlog: certbot renewal-failure alerting (PR #70). Cert renewed fine on
-its own; current expiry 2027-03-09.
+Certbot renewal alerting: daily origin/edge expiry check,
+`.github/workflows/cert-expiry.yml` — PR #75 (merged, deployed 2026-12-25). The origin Let's
+Encrypt cert expires 2027-02-11, so renewal has run since September.
+(2027-03-09 is Cloudflare's edge cert, not the origin.)
+
+**CI/review infra (2026-12-25):** `ubuntu-latest` moved to 26.04, which
+Playwright 1.58 can't install Chromium on, so the CI runner is pinned to
+`ubuntu-24.04` (in each open PR). The `review` required check fails on
+every PR because the Claude GitHub App is no longer installed on the repo
+(preflight: 401 "Claude Code is not installed on this repository").
+Reinstalled 2026-12-25; #71 reviewed APPROVED. Re-running a review job
+replays the original event, so after a stacked PR's base branch is
+deleted the re-run fails fetching it: push a new commit instead.
