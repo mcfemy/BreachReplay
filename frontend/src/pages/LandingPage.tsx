@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { useAuthStore } from "../store/auth";
+import { Link } from "react-router-dom";
 import LandingPageMarketing from "./LandingPageMarketing";
 
 const TERMINAL_LINES = [
@@ -59,14 +58,14 @@ function TerminalAnimation() {
   );
 }
 
+/**
+ * `/enterprise` — the team/compliance pitch (Phase 5 enterprise/consumer
+ * split). Tabletop, NIST and SSO vocabulary is allowed here and nowhere on
+ * the game surfaces. Signed-in users are not redirected away: a CISO who is
+ * already logged in still needs to read this page.
+ */
 export default function LandingPage() {
-  const { token } = useAuthStore();
-  const navigate = useNavigate();
   const scrollToPricing = () => document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" });
-
-  useEffect(() => {
-    if (token) navigate("/scenarios", { replace: true });
-  }, [token, navigate]);
 
   return (
     <div className="min-h-screen bg-[#0a0e1a] text-gray-100 font-mono">
@@ -79,6 +78,9 @@ export default function LandingPage() {
             <span className="text-white font-bold text-lg tracking-widest">REPLAY</span>
           </div>
           <div className="flex items-center gap-6 text-sm">
+            <Link to="/" className="text-gray-400 hover:text-white transition-colors hidden sm:inline">
+              Play a breach
+            </Link>
             <button
               onClick={scrollToPricing}
               className="text-gray-400 hover:text-white transition-colors"

@@ -6,7 +6,6 @@ import { useAuthStore } from "../store/auth";
 
 describe("LandingPage", () => {
   beforeEach(() => {
-    // No token — otherwise the page's own useEffect redirects to /scenarios.
     useAuthStore.setState({ token: null, user: null });
   });
 
@@ -21,5 +20,15 @@ describe("LandingPage", () => {
     // LandingPageMarketing renders its own "Sign in" link further down the
     // page too — this only needs to confirm at least one nav link rendered.
     expect(screen.getAllByText("Sign in").length).toBeGreaterThan(0);
+  });
+
+  it("does not bounce a signed-in user away from the enterprise page", () => {
+    useAuthStore.setState({ token: "t" });
+    render(
+      <MemoryRouter>
+        <LandingPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/should be a simulation\./)).toBeInTheDocument();
   });
 });

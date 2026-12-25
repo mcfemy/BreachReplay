@@ -80,7 +80,11 @@ export default function App() {
                 change: swap the element back to <LandingPage />. The old
                 page is untouched and still fully functional. */}
             <Route path="/" element={<TeaserLandingPage />} />
-            <Route path="/classic" element={<LandingPage />} />
+            {/* Phase 5 enterprise/consumer split: `/` speaks game language;
+                the compliance/team pitch lives here. /classic was its old
+                address and stays as a redirect so existing links keep working. */}
+            <Route path="/enterprise" element={<LandingPage />} />
+            <Route path="/classic" element={<Navigate to="/enterprise" replace />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/pricing" element={<PricingPage />} />

@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { axiosInstance } from "../lib/api";
+import { useAuthStore } from "../store/auth";
 
 interface DocOut {
   id: string;
@@ -58,6 +59,15 @@ export default function OrgUploadPage() {
       return res.data;
     },
     onSuccess: (data) => {
+      // First upload auto-creates a personal org server-side; refresh the
+      // stored user so the nav switches to the org entries (Teams) now,
+      // not after the next login.
+      if (!useAuthStore.getState().user?.organization_id) {
+        axiosInstance
+          .get("/auth/me")
+          .then((r) => useAuthStore.getState().updateUser({ organization_id: r.data.organization_id }))
+          .catch(() => {});
+      }
       setUploadError("");
       setUploadSuccess(`"${data.filename}" uploaded — Claude is building your private scenario. Refresh in ~90 seconds.`);
       qc.invalidateQueries({ queryKey: ["org-documents"] });
