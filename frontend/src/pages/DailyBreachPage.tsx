@@ -138,6 +138,12 @@ interface DailyChallenge {
     time_taken_seconds: number;
     share_card: string;
   } | null;
+  // Set instead of (never alongside) my_attempt when today's challenge was
+  // finished through the action console: a read-only RunEndSummary rebuilt
+  // by the backend from the saved ActionRun row on every /daily/today load,
+  // so a reload shows the result instead of the lobby. xp_awarded and
+  // new_achievements are always 0/[]: that celebration already played once.
+  my_action_attempt: RunEndSummary | null;
 }
 
 interface LeaderboardEntry {
@@ -565,7 +571,13 @@ export default function DailyBreachPage() {
     qc.invalidateQueries({ queryKey: ["daily-action-leaderboard", challenge?.id] });
   }, [qc, challenge?.id]);
 
+  // The live run.end payload when this visit played the run; otherwise the
+  // backend's reconstruction when today's Daily was already finished.
+  const shownResult: RunEndSummary | null =
+    gamePhase === "results" && result ? result : challenge?.my_action_attempt ?? null;
+
   const handleShare = useCallback(async () => {
+    const result = shownResult;
     if (!challenge || !result) return;
     try {
       const { data } = await axiosInstance.post<{ share_card: string }>(
@@ -577,10 +589,10 @@ export default function DailyBreachPage() {
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
-  }, [result, challenge]);
+  }, [shownResult, challenge]);
 
   // Phase 4 — ghost above you on today's board (404 when #1 / empty).
-  const showResults = gamePhase === "results" && !!result;
+  const showResults = !!shownResult;
   const {
     data: dailyGhost,
     isLoading: dailyGhostLoading,
@@ -688,9 +700,9 @@ export default function DailyBreachPage() {
           {/* Daily Drill — optional spaced-repetition knowledge check, independent of game state */}
           <DailyDrillSection />
 
-          {gamePhase === "results" && result ? (
+          {shownResult ? (
             <ActionResultsPanel
-              summary={result}
+              summary={shownResult}
               challenge={challenge}
               leaderboard={actionLeaderboard || []}
               onShare={handleShare}

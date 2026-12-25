@@ -410,3 +410,42 @@ begins. Guided first-run (`9d58c58`, 2026-07-27) is **not** Phase 5 — already
 live (see Phase 2 Item 5 notes above). Fog-of-war two-tier unknown/known
 shipped earlier under a Phase 5 BACKLOG label (PR #35); Tier 0 and the
 broader copy sweep remain.
+
+**Status (2026-12-25 audit):** three of five §7 build items shipped and
+confirmed live in the production bundle (`ScenarioLibraryPage` chunk
+contains `CASE FILE · `, `real_world_stakes`, `length:"compressed"`,
+`10-minute run`):
+
+- [x] **Doc drift / naming cleanup** — PR #66
+- [x] **Copy sweep** — PR #67
+- [x] **Session length** — Compressed/Full modes, Full gated to org
+      accounts at the API, consumer library compressed-only — PR #68
+- [x] **Scenario library as case files** — real-world stakes on cards — PR #69
+- [ ] **"One more run?" end-of-run prompt** with tomorrow's Daily
+      countdown (second half of the session-enforcement item)
+- [ ] **Enterprise/consumer split** — `/` speaks game language,
+      `/enterprise` keeps compliance vocabulary, nav by org membership
+- [ ] **Dead-flow cleanup**
+- [ ] **§7 acceptance walk** — banned-word grep, first-15-minutes walk,
+      enterprise smoke test (SAML, org tabletop, SIEM webhook, Stripe)
+
+**Production bugs found in the audit (fixes written in July, never merged),
+both fixed on branch `fix/daily-reload-and-drill-repeat`:**
+
+- **Daily reload after an Action Console run showed the lobby, not the
+  result.** `GET /daily/today` only checked `DailyAttempt`, never
+  `ActionRun`, so `already_played` stayed false and pressing play 409'd.
+  Ported from stale PR #14: new read-only `my_action_attempt` (no
+  double-count on reload; `techniques_encountered` from the run's frozen
+  `public_snapshot`), rendered by `DailyBreachPage`. PR #14's other two
+  fixes (drawer auto-open, clock bar) had already been solved differently
+  on `main`.
+- **Daily Drill "Next" repeated the question just answered.** Ported from
+  stale PR #13 (`9f371f2`): `get_next_knowledge_check` now excludes the
+  most recent attempt.
+
+Stale PR #12 (Phase 2 acceptance doc) is superseded: `PHASE2_ACCEPTANCE.md`
+is already on `main`.
+
+Backlog: certbot renewal-failure alerting (PR #70). Cert renewed fine on
+its own; current expiry 2027-03-09.

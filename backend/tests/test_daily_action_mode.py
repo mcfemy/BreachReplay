@@ -565,3 +565,83 @@ async def test_action_leaderboard_orders_by_total_score(client, db, test_user, a
     assert entries[0]["rank"] == 1
     assert entries[1]["total_score"] == 300
     assert entries[1]["rank"] == 2
+
+
+# ── GET /daily/today sees action-mode completions ────────────────────────────
+#
+# Bug: already_played/my_attempt only queried DailyAttempt (the legacy
+# decision-gate table). A player who finished today's Daily through the
+# action console has no DailyAttempt row, so a reload showed the lobby again
+# and pressing play 409'd. Ported from stale PR #14.
+
+_TECHNIQUES = [{"technique_id": "T1566", "name": "Phishing", "description": "x"}]
+
+
+def _daily_run(user_id, scenario_id, challenge_id, total_score, *, snapshot=None):
+    from app.models.action_run import ActionRun
+    return ActionRun(
+        user_id=user_id, scenario_id=scenario_id, daily_challenge_id=challenge_id,
+        seed=1, mode="daily", action_log=[], score_breakdown={"total_score": total_score},
+        total_score=total_score, duration_seconds=250, outcome="contained",
+        public_snapshot=snapshot,
+    )
+
+
+async def test_daily_today_sees_a_completed_action_mode_run(client, db, test_user, approved_scenario):
+    first = await client.get("/api/v1/daily/today", headers=_auth_headers(test_user["token"]))
+    assert first.status_code == 200
+    assert first.json()["already_played"] is False
+    assert first.json()["my_action_attempt"] is None
+    challenge_id = first.json()["id"]
+
+    db.add(_daily_run(test_user["user"].id, approved_scenario.id, challenge_id, 900,
+                      snapshot={"hosts": [], "edges": [], "techniques_encountered": _TECHNIQUES}))
+    await db.flush()
+
+    body = (await client.get("/api/v1/daily/today", headers=_auth_headers(test_user["token"]))).json()
+    assert body["already_played"] is True
+    assert body["my_attempt"] is None, "action-mode completion must never populate the legacy my_attempt field"
+    attempt = body["my_action_attempt"]
+    assert attempt["outcome"] == "contained"
+    assert attempt["score_breakdown"]["total_score"] == 900
+    assert attempt["rank"] == 1
+    assert attempt["xp_awarded"] == 0, "a reload must not replay the one-time XP celebration"
+    assert attempt["new_achievements"] == []
+    assert attempt["techniques_encountered"] == _TECHNIQUES
+
+
+async def test_daily_today_action_attempt_tolerates_missing_snapshot(client, db, test_user, approved_scenario):
+    challenge_id = (await client.get("/api/v1/daily/today", headers=_auth_headers(test_user["token"]))).json()["id"]
+    db.add(_daily_run(test_user["user"].id, approved_scenario.id, challenge_id, 100, snapshot=None))
+    await db.flush()
+
+    body = (await client.get("/api/v1/daily/today", headers=_auth_headers(test_user["token"]))).json()
+    assert body["my_action_attempt"]["techniques_encountered"] == []
+
+
+async def test_daily_today_action_attempt_rank_reflects_other_players(client, db, test_user, admin_user, approved_scenario):
+    challenge_id = (await client.get("/api/v1/daily/today", headers=_auth_headers(test_user["token"]))).json()["id"]
+    db.add(_daily_run(test_user["user"].id, approved_scenario.id, challenge_id, 300))
+    db.add(_daily_run(admin_user["user"].id, approved_scenario.id, challenge_id, 700))
+    await db.flush()
+
+    resp = await client.get("/api/v1/daily/today", headers=_auth_headers(test_user["token"]))
+    assert resp.json()["my_action_attempt"]["rank"] == 2, "one player scored higher, so rank must be live, not 1"
+
+
+async def test_daily_today_does_not_double_count_on_repeated_reads(client, db, test_user, approved_scenario):
+    """Reloading the result page must never mutate total_attempts or the streak."""
+    from sqlalchemy import select
+    from app.models.daily_challenge import DailyChallenge
+
+    challenge_id = (await client.get("/api/v1/daily/today", headers=_auth_headers(test_user["token"]))).json()["id"]
+    db.add(_daily_run(test_user["user"].id, approved_scenario.id, challenge_id, 400))
+    await db.flush()
+
+    a = (await client.get("/api/v1/daily/today", headers=_auth_headers(test_user["token"]))).json()
+    b = (await client.get("/api/v1/daily/today", headers=_auth_headers(test_user["token"]))).json()
+    assert a["total_attempts"] == b["total_attempts"]
+    assert a["my_action_attempt"]["total_dailies_played"] == b["my_action_attempt"]["total_dailies_played"]
+
+    challenge = (await db.execute(select(DailyChallenge).where(DailyChallenge.id == challenge_id))).scalar_one()
+    assert challenge.total_attempts == 0, "the row was written directly; neither GET may increment the aggregate"
