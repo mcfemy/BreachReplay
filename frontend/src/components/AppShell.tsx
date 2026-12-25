@@ -11,9 +11,20 @@ const NAV = [
   { to: "/arena", label: "Arena", icon: "⚔️", desc: "Live PvP / vs AI" },
   { to: "/leaderboard", label: "Leaderboard", icon: "🏆", desc: "Global XP ranking" },
   { to: "/dossier", label: "Dossier", icon: "📖", desc: "Techniques encountered" },
+  { to: "/settings", label: "My Certs", icon: "🎓", desc: "Credentials & profile" },
+];
+
+// Phase 5 enterprise/consumer split: org surfaces only for org members.
+// Everyone else gets a single way in — Org Upload, which auto-creates a
+// personal org on first upload (orgs.py _ensure_org); Teams would only 400
+// for them ("You must belong to an organization").
+const ORG_NAV = [
   { to: "/teams", label: "Teams", icon: "👥", desc: "Org team mode" },
   { to: "/org-upload", label: "Org Upload", icon: "🏢", desc: "Private scenarios" },
-  { to: "/settings", label: "My Certs", icon: "🎓", desc: "Credentials & profile" },
+];
+
+const NO_ORG_NAV = [
+  { to: "/org-upload", label: "Bring your team", icon: "🏢", desc: "Play your own breach" },
 ];
 
 const BOTTOM_NAV = [
@@ -142,6 +153,30 @@ export default function AppShell() {
               onClick={closeMobileNav}
               className={({ isActive }) =>
                 `flex items-center gap-2.5 px-3 py-2.5 rounded text-xs transition-all group ${
+                  isActive
+                    ? "bg-breach-accent/10 text-breach-accent border border-breach-accent/20"
+                    : "text-breach-muted hover:text-breach-text hover:bg-breach-bg"
+                }`
+              }
+            >
+              <span className="text-base leading-none">{icon}</span>
+              <div>
+                <div className="font-semibold leading-tight">{label}</div>
+                <div className="text-[9px] opacity-60 leading-tight">{desc}</div>
+              </div>
+            </NavLink>
+          ))}
+
+          <div className="px-2 pt-4 pb-2 text-[9px] text-breach-muted uppercase tracking-widest">
+            {user?.organization_id ? "Organization" : "Team play"}
+          </div>
+          {(user?.organization_id ? ORG_NAV : NO_ORG_NAV).map(({ to, label, icon, desc }) => (
+            <NavLink
+              key={to}
+              to={to}
+              onClick={closeMobileNav}
+              className={({ isActive }) =>
+                `flex items-center gap-2.5 px-3 py-2.5 rounded text-xs transition-all ${
                   isActive
                     ? "bg-breach-accent/10 text-breach-accent border border-breach-accent/20"
                     : "text-breach-muted hover:text-breach-text hover:bg-breach-bg"

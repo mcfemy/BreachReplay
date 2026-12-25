@@ -11,7 +11,11 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: ubuntu-latest rolled to 26.04 (2026-12),
+    # which Playwright 1.58 cannot install Chromium on, so every PR went
+    # red at "Install Playwright browser" before a single test ran. Move
+    # to the next LTS once the pinned Playwright supports it.
+    runs-on: ubuntu-24.04
 
     steps:
       - uses: actions/checkout@v4
