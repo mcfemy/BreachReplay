@@ -28,7 +28,7 @@ from app.models.scenario import Scenario
 from app.models.user import User
 from app.core.security import get_current_user
 from app.core.logging import get_logger
-from app.services import action_engine, xp_service
+from app.services import action_engine
 from app.services.action_run_ghost import resolve_daily_ghost
 from app.services.action_run_store import CAP_SECONDS_BY_MODE, action_run_store
 
@@ -36,7 +36,6 @@ router = APIRouter(prefix="/daily", tags=["daily"])
 logger = get_logger(__name__)
 
 DAILY_GATE_LIMIT = 6          # max gates shown in daily mode
-DAILY_TIME_LIMIT_SECONDS = 600  # 10 minutes hard cap
 
 
 # ── Pydantic schemas ───────────────────────────────────────────────────────────
@@ -47,12 +46,6 @@ class DecisionEntry(BaseModel):
     correct_index: int
     is_correct: bool
     response_time_seconds: float
-
-
-class DailyAttemptSubmit(BaseModel):
-    daily_challenge_id: str
-    decisions: list[DecisionEntry]
-    time_taken_seconds: int
 
 
 class DailyChallengeOut(BaseModel):
@@ -115,35 +108,6 @@ class ActionLeaderboardEntry(BaseModel):
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
-
-def _compute_score(decisions: list[DecisionEntry], time_taken: int) -> int:
-    """
-    Scoring formula:
-    - Base: 100 pts per correct decision
-    - Speed bonus: up to 50 pts per gate based on response time (< 10s = full, < 30s = half)
-    - Clutch bonus: +150 if last gate is correct under 8 seconds
-    - Perfection bonus: +200 if all correct
-    Max theoretical: 6×100 + 6×50 + 150 + 200 = 1250
-    """
-    total = 0
-    for d in decisions:
-        if d.is_correct:
-            total += 100
-            if d.response_time_seconds <= 10:
-                total += 50
-            elif d.response_time_seconds <= 30:
-                total += 25
-
-    # Clutch: last gate correct under 8s
-    if decisions and decisions[-1].is_correct and decisions[-1].response_time_seconds <= 8:
-        total += 150
-
-    # Perfection
-    if all(d.is_correct for d in decisions):
-        total += 200
-
-    return total
-
 
 def _build_share_card(
     challenge_number: int,
@@ -449,161 +413,35 @@ async def get_today_challenge(
     )
 
 
+# ── Retired: decision-gate Daily ──────────────────────────────────────────────
+#
+# The Daily moved to the Action Console (POST /daily/action-run). These two
+# routes served the old decision-gate flow and have had no caller in the app
+# since. They stay registered only to answer 410 Gone: the old POST /attempt
+# scored client-asserted `is_correct` flags and then awarded XP, achievements
+# and a streak day, so any signed-in user could farm the global XP board and
+# streaks with a crafted request. Phase 5 dead-flow cleanup (spec section 7).
+
+_DECISION_GATE_DAILY_RETIRED = (
+    "The decision-gate Daily has been retired. Today's Daily is played in "
+    "the Action Console (POST /daily/action-run)."
+)
+
+
 @router.get("/scenario/{challenge_id}")
 async def get_daily_scenario_content(
     challenge_id: str,
-    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Return the actual scenario content (gates + alerts) for the daily challenge.
-    Capped at DAILY_GATE_LIMIT gates and first 15 alerts.
-    Only callable once — if user already has an attempt, returns 409."""
-    result = await db.execute(select(DailyChallenge).where(DailyChallenge.id == challenge_id))
-    challenge = result.scalar_one_or_none()
-    if not challenge:
-        raise HTTPException(status_code=404, detail="Daily challenge not found")
-
-    # Check already played
-    attempt_result = await db.execute(
-        select(DailyAttempt).where(
-            DailyAttempt.daily_challenge_id == challenge_id,
-            DailyAttempt.user_id == current_user.id,
-        )
-    )
-    if attempt_result.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="Already played today's breach")
-
-    sc_result = await db.execute(select(Scenario).where(Scenario.id == challenge.scenario_id))
-    scenario = sc_result.scalar_one()
-
-    gates = (scenario.decision_tree or [])[:DAILY_GATE_LIMIT]
-    alerts = (scenario.alert_sequence or [])[:15]
-    pressures = (scenario.pressure_injections or [])[:3]
-
-    return {
-        "challenge_id": challenge_id,
-        "challenge_number": challenge.challenge_number,
-        "scenario_id": scenario.id,
-        "title": scenario.title,
-        "difficulty": scenario.difficulty,
-        "industry_vertical": scenario.industry_vertical,
-        "initial_access_vector": scenario.initial_access_vector,
-        "time_limit_seconds": DAILY_TIME_LIMIT_SECONDS,
-        "alert_sequence": alerts,
-        "decision_tree": gates,
-        "pressure_injections": pressures,
-        "mitre_techniques": scenario.mitre_techniques or [],
-        "nist_controls": scenario.nist_controls or [],
-    }
+    """Retired; see the section comment above."""
+    raise HTTPException(status_code=status.HTTP_410_GONE, detail=_DECISION_GATE_DAILY_RETIRED)
 
 
-@router.post("/attempt", status_code=status.HTTP_201_CREATED)
-async def submit_attempt(
-    payload: DailyAttemptSubmit,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Submit the player's decisions for today's breach. One attempt per day."""
-    result = await db.execute(
-        select(DailyChallenge).where(DailyChallenge.id == payload.daily_challenge_id)
-    )
-    challenge = result.scalar_one_or_none()
-    if not challenge:
-        raise HTTPException(status_code=404, detail="Daily challenge not found")
-
-    # Enforce one attempt per day
-    existing = await db.execute(
-        select(DailyAttempt).where(
-            DailyAttempt.daily_challenge_id == payload.daily_challenge_id,
-            DailyAttempt.user_id == current_user.id,
-        )
-    )
-    if existing.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="You've already submitted today's breach")
-
-    # Enforce time cap
-    time_taken = min(payload.time_taken_seconds, DAILY_TIME_LIMIT_SECONDS)
-
-    score = _compute_score(payload.decisions, time_taken)
-    correct = sum(1 for d in payload.decisions if d.is_correct)
-
-    attempt = DailyAttempt(
-        id=str(uuid.uuid4()),
-        daily_challenge_id=payload.daily_challenge_id,
-        user_id=current_user.id,
-        score=score,
-        decisions_correct=correct,
-        decisions_total=len(payload.decisions),
-        decision_log=[d.model_dump() for d in payload.decisions],
-        time_taken_seconds=time_taken,
-        completed_at=datetime.utcnow(),
-    )
-    db.add(attempt)
-
-    # Update challenge aggregate stats
-    challenge.total_attempts += 1
-    if challenge.avg_score is None:
-        challenge.avg_score = float(score)
-    else:
-        # Running average
-        challenge.avg_score = (
-            (challenge.avg_score * (challenge.total_attempts - 1) + score)
-            / challenge.total_attempts
-        )
-
-    await db.flush()
-
-    # Recompute ranks for all attempts on this challenge
-    await _recalculate_ranks(db, payload.daily_challenge_id)
-
-    # Update streak
-    streak = await _get_or_create_streak(db, current_user.id)
-    await _update_streak(db, streak)
-    await db.commit()
-    await db.refresh(attempt)
-
-    # Award XP: base score/3 + streak bonus
-    xp_amount = max(10, score // 3) + (streak.current_streak * 5)
-    xp_result = await xp_service.award_xp(
-        db, current_user.id, xp_amount, "daily",
-        f"Daily Breach #{challenge.challenge_number} — {correct}/{len(payload.decisions)} correct, {score:,} pts",
-        source_id=attempt.id,
-    )
-    achievement_keys = await xp_service.check_daily_achievements(
-        db, current_user.id, streak.current_streak, score
-    )
-    achievement_keys += await xp_service.check_xp_milestones(db, current_user.id, xp_result.get("new_xp", 0))
-
-    # Load scenario title for share card
-    sc_result = await db.execute(select(Scenario).where(Scenario.id == challenge.scenario_id))
-    scenario = sc_result.scalar_one()
-
-    share_card = _build_share_card(
-        challenge_number=challenge.challenge_number,
-        scenario_title=scenario.title,
-        decisions=payload.decisions,
-        score=score,
-        streak=streak.current_streak,
-    )
-
-    return {
-        "score": score,
-        "rank": attempt.rank,
-        "decisions_correct": correct,
-        "decisions_total": len(payload.decisions),
-        "time_taken_seconds": time_taken,
-        "current_streak": streak.current_streak,
-        "longest_streak": streak.longest_streak,
-        "total_dailies_played": streak.total_dailies_played,
-        "share_card": share_card,
-        "challenge_number": challenge.challenge_number,
-        "total_attempts_today": challenge.total_attempts,
-        "avg_score_today": round(challenge.avg_score or 0),
-        "xp_earned": xp_amount,
-        "new_achievements": achievement_keys,
-        "leveled_up": xp_result.get("leveled_up", False),
-        "new_tier": xp_result.get("new_tier"),
-    }
+@router.post("/attempt")
+async def submit_attempt(current_user: User = Depends(get_current_user)):
+    """Retired; see the section comment above. Takes no body on purpose, so
+    nothing a client sends is parsed, scored or persisted."""
+    raise HTTPException(status_code=status.HTTP_410_GONE, detail=_DECISION_GATE_DAILY_RETIRED)
 
 
 @router.get("/leaderboard/{challenge_id}", response_model=list[LeaderboardEntry])

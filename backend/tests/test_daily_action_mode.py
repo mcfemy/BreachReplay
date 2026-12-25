@@ -645,3 +645,40 @@ async def test_daily_today_does_not_double_count_on_repeated_reads(client, db, t
 
     challenge = (await db.execute(select(DailyChallenge).where(DailyChallenge.id == challenge_id))).scalar_one()
     assert challenge.total_attempts == 0, "the row was written directly; neither GET may increment the aggregate"
+
+
+# ── Retired decision-gate Daily ──────────────────────────────────────────────
+#
+# POST /daily/attempt scored client-asserted is_correct flags and awarded
+# XP, achievements and a streak day. Nothing in the app calls it since the
+# Daily moved to the Action Console, so it now answers 410 and must not
+# touch XP, streak or the challenge aggregate.
+
+async def test_retired_daily_attempt_is_gone_and_awards_nothing(client, db, test_user, approved_scenario):
+    from sqlalchemy import select
+    from app.models.daily_challenge import DailyAttempt, DailyChallenge, UserStreak
+
+    challenge_id = (await client.get("/api/v1/daily/today", headers=_auth_headers(test_user["token"]))).json()["id"]
+    forged = {
+        "daily_challenge_id": challenge_id,
+        "decisions": [{"gate_id": "g1", "chosen_index": 0, "correct_index": 0,
+                       "is_correct": True, "response_time_seconds": 1.0}],
+        "time_taken_seconds": 5,
+    }
+    resp = await client.post("/api/v1/daily/attempt", json=forged, headers=_auth_headers(test_user["token"]))
+    assert resp.status_code == 410
+
+    assert (await db.execute(select(DailyAttempt).where(DailyAttempt.user_id == test_user["user"].id))).first() is None
+    assert (await db.execute(select(UserStreak).where(UserStreak.user_id == test_user["user"].id))).first() is None
+    challenge = (await db.execute(select(DailyChallenge).where(DailyChallenge.id == challenge_id))).scalar_one()
+    assert challenge.total_attempts == 0
+
+
+async def test_retired_daily_scenario_content_is_gone(client, test_user, approved_scenario):
+    challenge_id = (await client.get("/api/v1/daily/today", headers=_auth_headers(test_user["token"]))).json()["id"]
+    resp = await client.get(f"/api/v1/daily/scenario/{challenge_id}", headers=_auth_headers(test_user["token"]))
+    assert resp.status_code == 410
+
+
+async def test_retired_daily_routes_still_require_auth(client):
+    assert (await client.post("/api/v1/daily/attempt", json={})).status_code in (401, 403)
