@@ -1,6 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import ActionConsole from "../components/ActionConsole";
+import OneMoreRun from "../components/OneMoreRun";
 import { clearRaceGhost, loadRaceGhost } from "../lib/ghostRace";
 import type { GhostDto } from "../lib/ghostPlayback";
 
@@ -15,6 +16,7 @@ import type { GhostDto } from "../lib/ghostPlayback";
 export default function RaceRoomPage() {
   const { runId } = useParams<{ runId: string }>();
   const navigate = useNavigate();
+  const [raceOver, setRaceOver] = useState(false);
 
   const ghost: GhostDto | null = useMemo(
     () => (runId ? loadRaceGhost(runId) : null),
@@ -55,20 +57,25 @@ export default function RaceRoomPage() {
           ghost={ghost}
           onComplete={() => {
             clearRaceGhost(runId);
+            setRaceOver(true);
           }}
         />
       </div>
       <div className="shrink-0 p-3 bg-panel border-t border-dim/20 text-center">
-        <button
-          type="button"
-          onClick={() => {
-            clearRaceGhost(runId);
-            navigate("/scenarios");
-          }}
-          className="text-xs text-dim hover:text-white active:scale-95"
-        >
-          ← Leave race
-        </button>
+        {raceOver ? (
+          <OneMoreRun />
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              clearRaceGhost(runId);
+              navigate("/scenarios");
+            }}
+            className="text-xs text-dim hover:text-white active:scale-95"
+          >
+            ← Leave race
+          </button>
+        )}
       </div>
     </div>
   );
