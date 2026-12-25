@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import OneMoreRun, { secondsToNextDaily } from "./OneMoreRun";
+import OneMoreRun from "./OneMoreRun";
+import { secondsToNextDaily } from "../lib/dailyCountdown";
 
 describe("secondsToNextDaily", () => {
   it("counts down to the next UTC midnight", () => {
